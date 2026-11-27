@@ -1,3 +1,5 @@
+import TripExpenses from '../components/catalog/TripExpenses.jsx';
+import { ManualTripButton } from '../components/catalog/ManualTrip.jsx';
 import OdometerHint,{lastOdometer} from '../components/catalog/OdometerHint.jsx';
 import {getPosition,authorizeLocation} from '../services/native/location.js';
 import TripControl from '../components/catalog/TripControl.jsx';
@@ -11,7 +13,6 @@ import TripMap from "../components/common/TripMap.jsx";
 export default function Trip({ detail, refresh, back, run, admin,currentUser,noticeTarget,onNoticeFocused }) {
   let { trip: t, events, expenses, files,deliveries=[] } = detail;
   const [eventType,EventType]=useState('');
-  const [expenseType,ExpenseType]=useState('combustible');
   let [geo, G] = useState(null),
     [geoState, GS] = useState("Sin solicitar");
   const getGeo = async () => {
@@ -40,6 +41,8 @@ export default function Trip({ detail, refresh, back, run, admin,currentUser,not
       </button>
       <h1>{t.code} · {t.is_test?'PRUEBA':'REAL'}</h1>{admin&&t.is_test&&<p className="catalog-info">Viaje de prueba: no se incluirá en resultados ni cortes de cobro y no modifica el kilometraje real.</p>}{t.is_test&&admin&&<SimulationControls trip={t} onUpdated={refresh}/>}{t.metadata?.capacity_warning&&<p className="catalog-info">{t.metadata.capacity_warning}</p>}{admin&&Number(t.standby_amount)>0&&<p className="catalog-info">Tarifa base: ${money(t.base_amount)} · Stand by: ${money(t.standby_amount)} · Total: ${money(t.amount)}</p>}
       {t.metadata?.origin_place&&t.metadata?.destination_places?.length>0&&<GpsTrip trip={t} baseOdometer={odometer} user={currentUser} onUpdated={refresh} noticeTarget={noticeTarget} onNoticeFocused={onNoticeFocused}/>}
+      {admin && georeferenced &&
+        <ManualTripButton key={t.id} trip={t} onUpdated={refresh} available={['creado', 'en_curso'].includes(t.status)} />}
       {(georeferenced||admin)&&<><TripControl trip={t} admin={admin} onUpdated={refresh}/>{admin&&georeferenced&&<><p>Tarifa de referencia al crear: {t.metadata.priced_destination?.name||t.metadata.farthest?.name} · ${money(t.metadata.amount)} · {t.tonnage} t</p><p>Flete vigente: ${money(t.base_amount)} · Stand by registrado: ${money(t.standby_amount)}. Los cargos pendientes requieren revisión antes del cobro.</p><ul>{t.metadata.destination_places.map((p,i)=><li key={p.id}>{p.name}</li>)}</ul></>}</>}
       {admin&&t.metadata&&<details><summary>Datos conservados al crear el viaje</summary>{t.metadata.client&&<p>Cliente histórico: {t.metadata.client?.name||t.metadata.client}</p>}{t.metadata.client?.document_number&&<p>Cédula/RUC: {t.metadata.client.document_number}</p>}<p>Origen: {t.metadata.origin_place?.name||t.metadata.origin||'—'}</p><p>Destinos: {t.metadata.destination_places?.map(p=>p.name).join(' → ')||t.metadata.destination||'—'}</p><p>Categoría: {t.metadata.category?.name||'Sin categoría registrada'} · Valor guardado: ${money(t.metadata.amount??t.amount)}</p>{t.metadata.rates?.map((r,i)=><p key={i}>Tarifa registrada: ${money(r.amount)} · {r.active?'Activa':'Inactiva'}</p>)}<small>{t.metadata.legacy?'Viaje anterior: se conservaron los textos existentes.':'Estos datos no cambian al editar o eliminar lugares o tarifas.'}</small></details>}
       <p>
@@ -140,43 +143,7 @@ export default function Trip({ detail, refresh, back, run, admin,currentUser,not
           </form>
         </details>
       )}
-      <details>
-        <summary>Registrar gasto</summary>
-        <form
-          className="grid"
-          onSubmit={(e) => {
-            e.preventDefault();
-            let form = e.currentTarget;
-            run(async () => {
-              await api("/trips/" + t.id + "/expenses", {
-                method: "POST",
-                body: new FormData(form),
-              });
-              form.reset();ExpenseType("combustible");
-              await refresh();
-            });
-          }}
-        >
-          <label>
-            Tipo
-            <select name="type" value={expenseType} onChange={e=>ExpenseType(e.target.value)}>
-              <option value="combustible">Combustible</option>
-              <option value="peaje">Peaje</option>
-            </select>
-          </label>
-          {expenseType==='combustible'&&<label>Kilometraje al cargar combustible<OdometerHint value={odometer}/><input name="odometer" type="number" min="0" max="99999999999" step="0.1" required/></label>}
-          <label>
-            Valor USD
-            <input name="amount" type="number" min="0" step="0.01" required />
-          </label>
-          <label>
-            Detalle
-            <input name="notes" />
-          </label>
-          <label>Foto del recibo<DocumentInput name="receipt" accept="image/jpeg,image/png,image/webp" required/></label>
-          <button>Guardar gasto y recibo</button>
-        </form>
-      </details>
+      <TripExpenses tripId={t.id} expenses={expenses} odometer={odometer} run={run} refresh={refresh} />
       {!t.metadata?.route&&<details>
         <summary>Adjuntar guía</summary>
         <form
@@ -222,12 +189,6 @@ export default function Trip({ detail, refresh, back, run, admin,currentUser,not
         ))}
       </div>
       {!georeferenced&&<><h2>Mapa</h2><TripMap events={events}/></>}
-      <h2>Gastos</h2>
-      {expenses.map((x) => (
-        <p key={x.id}>
-          {date(x.created_at)} · {x.type} · ${money(x.amount)} · {x.notes}
-        </p>
-      ))}
       <h2>Archivos</h2>
       {files.map((x) => (
         <p key={x.id}>

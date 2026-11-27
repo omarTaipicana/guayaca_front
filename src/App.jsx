@@ -146,10 +146,24 @@ export default function App() {
     const timer=setInterval(validate,60000);
     return()=>{window.removeEventListener('online',validate);document.removeEventListener('visibilitychange',validate);clearInterval(timer);};
   },[user?.id,user?.role,user?.permissions]);
+  const tripListRequest = useRef(0);
+  async function refreshTrips() {
+    const request = ++tripListRequest.current;
+    const rows = await api('/trips', { signal: AbortSignal.timeout(8000) });
+    if (request === tripListRequest.current) D(rows);
+    return rows;
+  }
+  useEffect(() => {
+    if (!admin || !user || section !== 'viajes' || trip) return;
+    const timer = setInterval(() => {
+      if (!document.hidden) refreshTrips().catch(() => {});
+    }, 10000);
+    return () => clearInterval(timer);
+  }, [admin, user?.id, section, trip?.trip.id]);
   async function refresh() {
     if (!user) return;
     if (section === "viajes" || section === "reportes") {
-      const rows=await api('/trips',{signal:AbortSignal.timeout(8000)});D(rows);
+      const rows = await refreshTrips();
       if(navigator.onLine!==false)await Promise.allSettled(rows.filter(t=>String(t.driver_id)===String(user.id)&&['creado','en_curso'].includes(t.status)).map(t=>prepareTrip(t.id)));
       if (admin) {
         U(await api("/users"));
@@ -292,6 +306,7 @@ export default function App() {
               vehicles,
               run,
               refresh,
+              refreshTrips,
               submit,
               detail,
               audit,

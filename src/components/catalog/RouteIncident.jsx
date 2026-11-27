@@ -1,3 +1,4 @@
+import { createUuid } from '../../services/uuid.js';
 import {useState} from 'react';
 import {api} from '../../services/api.js';
 
@@ -16,7 +17,7 @@ export default function RouteIncident({trip,position,busy,onBusy,onSaved}){
   onBusy(true);setError('');
   try{
    const result=await api(`/trips/${trip.id}/outcomes`,{method:'POST',body:{
-    position,outcome,reason:detail,delivered_tons:outcome==='partial'?delivered_tons:0,request_id:crypto.randomUUID(),
+    position,outcome,reason:detail,delivered_tons:outcome==='partial'?delivered_tons:0,request_id:createUuid(),
    }});
    await onSaved(result);
   }catch(e){setError(e.message);}

@@ -1,3 +1,4 @@
+import { createUuid } from '../uuid.js';
 import {MAX_ROUTE_ACCURACY} from '../gpsRouting.js';
 import {nativeLocation} from '../native/location.js';import {Device} from '../native/device.js';
 import {rawApi,getBearer} from '../http.js';import {getLocal,putLocal,listLocal,deleteLocal} from './store.js';
@@ -113,7 +114,7 @@ export async function queueRequest(path,options){const owner=ownerId();if(!owner
   body.reason=reason;
  }
  if(kind==='point'&&pending.some(o=>o.kind==='point'&&o.trip_id===trip_id&&o.position===position))throw Error('Este punto ya tiene un documento pendiente de sincronización. Revisa la cola antes de enviarlo otra vez.');
- const captured_at=kind==='gps'?new Date(body.timestamp).toISOString():new Date().toISOString(),id=body.request_id||crypto.randomUUID();
+ const captured_at=kind==='gps'?new Date(body.timestamp).toISOString():new Date().toISOString(),id=body.request_id||createUuid();
  const op={id,owner,trip_id,kind,position,body,file,...(files.length?{files}:{}),captured_at,sequence:(lastSequence=Math.max(Date.now()*1000,lastSequence+1)),state:'pending',attempts:0};
  await putLocal('op:'+owner+':'+id,op);
  if(nativeLocation&&['point','exit','outcome'].includes(kind)){
