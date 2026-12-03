@@ -21,7 +21,7 @@ export default function ManualTripTable({ trips, onSelect, onEdit, onDetail, onC
           const hasRoute = Boolean(trip.metadata?.origin_place && trip.metadata?.destination_places?.length);
           const missing = trip.manual_progress?.filter(point => point.missing.length);
           return <tr key={trip.id}>
-            <th scope="row">{trip.code}{trip.is_test && ' · Prueba'}<span>{trip.origin || 'Origen'} → {trip.destination || 'Destino'}</span></th>
+            <th scope="row">{trip.code?.toUpperCase()}{trip.is_test && ' · PRUEBA'}<span>{trip.origin || 'Origen'} → {trip.destination || 'Destino'}</span>{trip.client && <span>{trip.client}</span>}</th>
             <td>{trip.driver || 'Sin conductor'}<span>{trip.plate || 'Sin placa'}</span></td>
             <td>{statusLabels[trip.status] ?? trip.status}<div><GpsReading observedAt={trip.last_observed_at} compact /></div></td>
             <td>{hasRoute && (missing ? missing.length

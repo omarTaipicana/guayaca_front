@@ -186,3 +186,34 @@
 .manual-trip-point-heading + [data-manual-edit] {
   margin-top: .65rem;
 }
+
+.manual-trip-close {
+  border-color: #b6cde3;
+}
+.manual-trip-close select {
+  display: block;
+  width: min(100%, 28rem);
+}
+.manual-surcharge-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: .5rem;
+  margin-block: 1rem;
+}
+.manual-surcharge-options label {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  min-height: 44px;
+  padding: .45rem .7rem;
+  border: 1px solid #d7e1ed;
+  border-radius: .5rem;
+}
+.manual-surcharge-options input[type="checkbox"] {
+  width: auto;
+  margin: 0;
+}
+.manual-surcharge-options strong {
+  margin-left: auto;
+  white-space: nowrap;
+}

@@ -2,7 +2,7 @@ import { createUuid } from '../../services/uuid.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import DocumentInput from '../common/DocumentInput.jsx';
 import { api } from '../../services/api.js';
-import { date } from '../../services/format.js';
+import { date, money } from '../../services/format.js';
 import './styles/ManualTrip.css';
 
 const active = status => ['creado', 'en_curso'].includes(status);
@@ -61,9 +61,9 @@ export function ManualTripPanel({ trip, onUpdated, onBack, backLabel = 'Volver a
     heading.current?.focus();
   }, [trip.id]);
 
-  return <section className="manual-trip-panel" aria-label={`Registro manual del viaje ${trip.code}`}>
+  return <section className="manual-trip-panel" aria-label={`Registro manual del viaje ${trip.code?.toUpperCase()}`}>
     <div className="manual-trip-panel-heading">
-      <div><h2 ref={heading} tabIndex={-1}>{editing ? 'Editar viaje' : 'Registro manual'} · {trip.code}</h2>
+      <div><h2 ref={heading} tabIndex={-1}>{editing ? 'Editar viaje' : 'Registro manual'} · {trip.code?.toUpperCase()}</h2>
         {trip.origin && trip.destination && <p>{trip.origin} → {trip.destination}</p>}
       </div>
       <button type="button" className="secondary" disabled={saving} onClick={onBack}>{backLabel}</button>
@@ -77,6 +77,17 @@ const ecuadorTime = new Intl.DateTimeFormat('sv-SE', {
 });
 const localTime = value => ecuadorTime.format(new Date(value)).replace(' ', 'T');
 const isoTime = value => new Date(value + '-05:00').toISOString();
+
+function pointDraft(form) {
+  const body = new FormData(form);
+  for (const field of ['started_at', ...times.map(([key]) => key)]) {
+    if (body.get(field)) body.set(field, isoTime(body.get(field)));
+    else body.delete(field);
+  }
+  if (!body.get('files')?.size) body.delete('files');
+  for (const [field] of odometers) if (!body.get(field)) body.delete(field);
+  return body;
+}
 
 function PointForm({ point, startedAt, disabled, onSave, onDirty, onCorrect, endpoint, message, readOnly, canCorrect }) {
   const [error, setError] = useState('');
@@ -186,14 +197,7 @@ function PointForm({ point, startedAt, disabled, onSave, onDirty, onCorrect, end
         setCorrected(true);
         return;
       }
-      const body = new FormData(form);
-      for (const [field] of pointTimes) {
-        if (body.get(field)) body.set(field, new Date(body.get(field) + '-05:00').toISOString());
-        else body.delete(field);
-      }
-      if (!body.get('files')?.size) body.delete('files');
-      if (!body.get('arrival_odometer')) body.delete('arrival_odometer');
-      if (!body.get('departure_odometer')) body.delete('departure_odometer');
+      const body = pointDraft(form);
       if (![...body.keys()].length) throw new Error('Ingresa al menos un dato del punto.');
       operation.current ??= createUuid();
       body.set('request_id', operation.current);
@@ -213,7 +217,6 @@ function PointForm({ point, startedAt, disabled, onSave, onDirty, onCorrect, end
   const missing = point.manual_pending ?? [
     ...(!point.arrived_at ? ['Llegada'] : []),
     ...(!point.departed_at ? ['Salida'] : []),
-    ...(!point.arrival_file_id && !point.document_waived ? ['Documento'] : []),
     ...(point.exception_resolved === false ? ['Incidencia por resolver'] : []),
   ];
   const complete = !missing.length;
@@ -238,7 +241,7 @@ function PointForm({ point, startedAt, disabled, onSave, onDirty, onCorrect, end
         <button type="button" className="secondary" disabled={saving} onClick={cancelCorrection}>Cancelar</button>
       </div>
     </div>}
-    <form ref={formRef} onSubmit={readOnly && !authorization ? event => event.preventDefault() : submit}
+    <form ref={formRef} data-manual-position={point.position} data-manual-correcting={authorization ? 'true' : undefined} onSubmit={readOnly && !authorization ? event => event.preventDefault() : submit}
       onChange={formChanged} aria-label={point.place.name}>
       <fieldset disabled={disabled || saving}>
         <div className="manual-trip-fields">
@@ -253,7 +256,7 @@ function PointForm({ point, startedAt, disabled, onSave, onDirty, onCorrect, end
                   defaultValue={authorization && value != null ? value : undefined}
                   required={Boolean(authorization) && value != null} disabled={Boolean(authorization) && value == null} />}
           </TripField>)}
-          <TripField document readOnly={readOnly} label={documentLabel}
+          <TripField document optional readOnly={readOnly} label={documentLabel}
             saved={baseline.document_waived ? 'Eximido' : baseline.arrival_file_id ? 'Adjunto registrado' : null}
             editing={Boolean(authorization && baseline.arrival_file_id)}>
             <fieldset disabled={Boolean(authorization) && !baseline.arrival_file_id}>
@@ -312,9 +315,17 @@ function ManualTrip({ trip, onUpdated, onSavingChange, editing }) {
   const section = useRef(null);
   const initialFocus = useRef(false);
   const closingRequest = useRef(null);
+  const [selectedSurcharges, setSelectedSurcharges] = useState([]);
+  const [company, setCompany] = useState(null);
+  const [closeError, setCloseError] = useState('');
   const inFlight = useRef(false);
   const drafts = useRef(new Set());
-  const setDirty = (position, dirty) => dirty ? drafts.current.add(position) : drafts.current.delete(position);
+  const setDirty = (position, dirty) => {
+    if (dirty) {
+      drafts.current.add(position);
+      closingRequest.current = null;
+    } else drafts.current.delete(position);
+  };
   const endpoint = '/trips/' + trip.id + '/manual';
 
   const load = useCallback(async () => {
@@ -360,6 +371,7 @@ function ManualTrip({ trip, onUpdated, onSavingChange, editing }) {
       const result = await api(endpoint, { method: 'POST', body, signal: AbortSignal.timeout(30000) });
       setDirty(position, false);
       setMessage({ ...result, position });
+      if (result.status === 'finalizado') drafts.current.clear();
       await load();
       if (onUpdated) await onUpdated().catch(() => {});
     } catch (err) {
@@ -397,6 +409,44 @@ function ManualTrip({ trip, onUpdated, onSavingChange, editing }) {
     section.current?.querySelector(selector)?.focus({ preventScroll: true });
   }, [state, editing]);
 
+  const companyId = company ?? String(state?.client?.id ?? '');
+  const surchargeTotal = (state?.surcharge_options ?? []).reduce((sum, option) =>
+    sum + (selectedSurcharges.includes(option.key) ? option.amount : 0), 0);
+
+  async function finish(event) {
+    event.preventDefault();
+    setCloseError('');
+    try {
+      if (!companyId) throw new Error('Selecciona la empresa cliente.');
+      const body = new FormData();
+      const pointDrafts = [];
+      for (const form of section.current.querySelectorAll('form[data-manual-position]')) {
+        if (form.dataset.manualCorrecting) throw new Error('Guarda o cancela la corrección abierta antes de finalizar.');
+        if (!form.reportValidity()) return;
+        const draft = pointDraft(form);
+        const files = draft.getAll('files');
+        draft.delete('files');
+        if ([...draft.keys()].length || files.length) {
+          pointDrafts.push({ ...Object.fromEntries(draft), position: form.dataset.manualPosition, file_count: files.length });
+          for (const file of files) body.append('files', file);
+        }
+      }
+      if (body.getAll('files').reduce((total, file) => total + file.size, 0) > 24 * 1024 * 1024) throw new Error('Guarda los adjuntos de algún punto primero. El máximo por guardado es 24 MB.');
+      if (body.getAll('files').length > 10) throw new Error('Guarda primero los adjuntos de algún punto. Puedes enviar hasta 10 archivos por guardado.');
+      closingRequest.current ??= createUuid();
+      body.set('request_id', closingRequest.current);
+      body.set('finalize', 'true');
+      body.set('client_id', companyId);
+      body.set('surcharges', JSON.stringify(selectedSurcharges));
+      body.set('drafts', JSON.stringify(pointDrafts));
+      await save(0, body);
+      closingRequest.current = null;
+    } catch (err) {
+      if (err.status && err.status < 500) closingRequest.current = null;
+      setCloseError(err.message);
+    }
+  }
+
   const driverStarted = state?.driver_started_at || trip.driver_started_at || trip.metadata?.driver_started_at;
   return <section ref={section} className="manual-trip" aria-label="Registro manual">
     {driverStarted && <p className="manual-trip-active" role="status">
@@ -406,22 +456,40 @@ function ManualTrip({ trip, onUpdated, onSavingChange, editing }) {
     {error && <p className="catalog-error" role="alert">{error} <button className="secondary" onClick={load}>Reintentar</button></p>}
     {!state && !error && <p role="status">Cargando puntos…</p>}
     {state && !active(state.status) && <p role="status">Registro manual cerrado.</p>}
-    {state && active(state.status) && state.stops.length > 0 && state.stops.every(point => point.manual_pending?.length === 0) &&
-      <button type="button" disabled={saving} onClick={async () => {
-        closingRequest.current ??= createUuid();
-        const body = new FormData();
-        body.set('request_id', closingRequest.current);
-        body.set('finalize', 'true');
-        try {
-          await save(0, body);
-          closingRequest.current = null;
-        } catch (err) {
-          if (err.status && err.status < 500) closingRequest.current = null;
-          setError(err.message);
-        }
-      }}>{saving ? 'Guardando…' : 'Finalizar viaje'}</button>}
-    {state && <>{active(state.status) && <p>Hora de Ecuador continental. Guarda cada punto con los datos disponibles. El kilometraje es opcional.</p>}
+    {state && <>{active(state.status) && <p>Hora de Ecuador continental. Completa la llegada y salida de cada punto. Las guías y el kilometraje son opcionales.</p>}
       {state.stops.map(point => <PointForm key={point.position} point={point} startedAt={state.started_at} disabled={saving} readOnly={!active(state.status)} onSave={save} onDirty={setDirty} onCorrect={correct} endpoint={endpoint} canCorrect={state.status !== 'cancelado'} message={message?.position === point.position ? message : null} />)}
+      {active(state.status) ? <form className="manual-trip-point manual-trip-close" onSubmit={finish}>
+        <fieldset disabled={saving}>
+          <h3>Cierre y recargos</h3>
+          <label>Empresa cliente
+            <select required disabled={Boolean(state.pricing_client_id)} value={companyId} onChange={event => { setCompany(event.target.value); closingRequest.current = null; }}>
+              <option value="">Selecciona una empresa</option>
+              {state.client?.id && !state.clients?.some(client => String(client.id) === String(state.client.id)) &&
+                <option value={state.client.id}>{state.client.name} (histórica)</option>}
+              {state.clients?.map(client => <option key={client.id} value={client.id}>{client.name}</option>)}
+            </select>
+          </label>
+          <div className="manual-surcharge-options">
+            {state.surcharge_options?.map(option => <label key={option.key}>
+              <input type="checkbox" checked={selectedSurcharges.includes(option.key)} onChange={event => {
+                closingRequest.current = null;
+                const checked = event.target.checked;
+                setSelectedSurcharges(previous => checked ? [...previous, option.key] : previous.filter(key => key !== option.key));
+              }} />
+              <span>{option.label}</span><strong>+ ${money(option.amount)}</strong>
+            </label>)}
+          </div>
+          <p>Flete base <strong>${money(state.base_amount)}</strong></p>
+          <p aria-live="polite">Precio final <strong>${money(Number(state.base_amount) + surchargeTotal)}</strong></p>
+          <button type="submit">{saving ? 'Guardando…' : 'Finalizar viaje'}</button>
+          {closeError && <p className="catalog-error" role="alert">{closeError}</p>}
+        </fieldset>
+      </form> : <section className="manual-trip-point">
+        {state.client?.name && <p>Empresa cliente · {state.client.name}</p>}
+        {state.surcharge_options?.filter(option => state.surcharges?.[option.key]).map(option =>
+          <p key={option.key}>{option.label} · ${money(state.surcharges[option.key])}</p>)}
+        <p>Precio final <strong>${money(state.amount)}</strong></p>
+      </section>}
     </>}
   </section>;
 }

@@ -2,7 +2,6 @@ import ManualTripTable from '../components/catalog/ManualTripTable.jsx';
 import { GpsReading, ManualTripPanel } from '../components/catalog/ManualTrip.jsx';
 import TripPreparation from '../components/catalog/TripPreparation.jsx';
 import BulkDelete from '../components/catalog/BulkDelete.jsx';
-import TripModeControl from '../components/catalog/TripModeControl.jsx';
 import CreateTrip from '../components/catalog/CreateTrip.jsx';
 import {useState} from 'react';
 import DeleteRecord from '../components/catalog/DeleteRecord.jsx';
@@ -34,7 +33,7 @@ export default function Trips({
   return (
     <>
       {deleting&&<DeleteRecord resource="trips" id={deleting.id} label={deleting.code} onClose={()=>Deleting(null)} onDeleted={refresh}/>}
-      {bulk&&<BulkDelete resource="trips" rows={data.filter(t=>selected.includes(String(t.id)))} onClose={()=>Bulk(false)} onDeleted={async()=>{Selected([]);await refresh()}}/>}<h1>Viajes</h1>{admin&&<TripModeControl admin={admin}/>}
+      {bulk&&<BulkDelete resource="trips" rows={data.filter(t=>selected.includes(String(t.id)))} onClose={()=>Bulk(false)} onDeleted={async()=>{Selected([]);await refresh()}}/>}<h1>Viajes</h1>
       <p>Consulta y registra los movimientos del viaje.</p>
       <div className="manual-trip-actions">
         <button onClick={()=>Creating(true)}>Crear viaje</button>
@@ -55,10 +54,11 @@ export default function Trips({
           const isOpen = ['creado', 'en_curso'].includes(t.status);
           const manualAvailable = admin && !!t.metadata?.origin_place && !!t.metadata?.destination_places?.length;
           const pending = manualAvailable && isOpen;
-          return <article key={t.id} className={pending ? 'manual-trip-incomplete' : undefined}>
+          const ready = t.operation_status === 'listo_cierre_manual';
+          return <article key={t.id} className={pending && !ready ? 'manual-trip-incomplete' : undefined}>
             {admin&&selectionMode&&<label><input type="checkbox" style={{width:'auto'}} checked={selected.includes(String(t.id))} onChange={e=>Selected(e.target.checked?[...selected,String(t.id)]:selected.filter(id=>id!==String(t.id)))}/> Seleccionar</label>}<div className="row">
-              <h3>{t.code} · {t.is_test?'PRUEBA':'REAL'}</h3>
-              <span className="badge">{({recorrido_terminado_pendientes:'Recorrido terminado · documentos pendientes',pendiente_revision:'Pendiente de revisión',salida_por_confirmar:'Salida por confirmar',esperando_fuera:'Esperando fuera del lugar'})[t.operation_status]||t.status.replace('_',' ')}</span>
+              <h3>{t.code?.toUpperCase()}{t.is_test && ' · PRUEBA'}</h3>
+              <span className="badge">{({listo_cierre_manual:'Pendiente de finalizar',recorrido_terminado_pendientes:'Recorrido terminado · documentos pendientes',pendiente_revision:'Pendiente de revisión',salida_por_confirmar:'Salida por confirmar',esperando_fuera:'Esperando fuera del lugar'})[t.operation_status]||t.status.replace('_',' ')}</span>
             </div>
             <p>
               {t.origin || "Origen"} → {t.destination || "Destino"}
@@ -67,7 +67,7 @@ export default function Trips({
               {t.plate}{admin&&t.driver&&' · '+t.driver}
             </p>
             {pending && <div className="manual-trip-card-notices">
-              <span className="manual-trip-pending">Incompleto</span>
+              <span className={ready ? 'manual-trip-active' : 'manual-trip-pending'}>{ready ? 'Listo para finalizar' : 'Incompleto'}</span>
               {t.driver_started_at && <span className="manual-trip-active" role="status" title={date(t.driver_started_at)}>
                 {t.is_test ? 'GPS de prueba iniciado' : 'Iniciado desde la app'}
               </span>}

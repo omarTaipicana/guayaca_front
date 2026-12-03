@@ -6,3 +6,6 @@
 
 .zones-heading .zones-register-button{background:#ff6a1a;color:#17243a;border:2px solid #ff6a1a;box-shadow:0 3px 10px #0002;font-weight:700;min-height:46px}.zones-heading .zones-register-button:hover{background:#ff8542;border-color:#ff8542}.zones-register-button:focus-visible{outline:3px solid #fff;outline-offset:3px}.zones-security-icon{width:60px;height:60px;border-radius:50%;background:#fff0e8;color:#bd4611;display:grid;place-items:center}.zones-delete-dialog p{margin:0}.zones-delete-dialog ol{padding-left:22px;line-height:1.7;margin:0}.zones-delete-dialog #category-delete-code{font-size:24px;letter-spacing:8px;text-align:center;max-width:260px}.zones-delete-dialog>small{color:#60718a}.zones-delete-dialog footer{justify-content:space-between}
 .zones-modal .zones-modal-head{background:transparent;color:#07346b;padding:0}.zones-modal-head h2{color:#07346b}.zones-page .zones-heading{background:#fff;color:#17243a;border:1px solid #d8e1eb;border-radius:16px;padding:20px}
+
+.zones-company select { display: block; width: min(100%, 28rem); margin-top: .4rem; }
+.zones-price .zones-danger { justify-self: start; }

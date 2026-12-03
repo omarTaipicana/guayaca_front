@@ -288,6 +288,7 @@ export default function App() {
         {section === "mantenimientos" && admin && <Maintenances/>}
         
         {section === "cobros" && admin && <Collections/>}
+        {section === "clientes" && admin && <Catalog key="clients"/>}
         {section === "lugares" && admin && <Catalog key="places" places/>}
         {section === "zonas" && admin && <Zones/>}
         {section === "perfil" && <Profile user={user} run={run} onUpdated={updated => { setUser({...updated, photo_revision: Date.now()}); M('Perfil actualizado correctamente.'); }}/>} 
